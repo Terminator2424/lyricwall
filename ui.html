@@ -40,7 +40,7 @@ for(const n of ['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
 const U=n=>gl.getUniformLocation(pr,n);
 
-function size(){const d=Math.min(1,1920/innerWidth);W=out.width=txt.width=Math.max(2,innerWidth*d|0);H=out.height=txt.height=Math.max(2,innerHeight*d|0);gl.viewport(0,0,W,H);key=null}
+function size(){const d=Math.min(1,1920/innerWidth);W=out.width=txt.width=Math.max(2,Math.trunc(innerWidth*d));H=out.height=txt.height=Math.max(2,Math.trunc(innerHeight*d));gl.viewport(0,0,W,H);key=null}
 addEventListener('resize',size);size();
 const font=(i,px)=>x.font=FONTS[i].replace('F',px+'px');
 const width=(t,i)=>{font(i,100);return x.measureText(t).width/100};
@@ -73,7 +73,7 @@ function instrumental(t,c){
   x.drawImage(tiny,0,(H-W)/2,W,W);x.fillStyle=c[0]+'88';x.fillRect(0,0,W,H);
   const beat=pulse, S=H*.56*(1+beat*.04);
   x.save();x.translate(W*.62+Math.sin(t)*W*.01,H/2);x.rotate(t*1.2);
-  for(let r=S*.62;r>S*.3;r-=S*.025){x.beginPath();x.arc(0,0,r,0,7);x.fillStyle=(r/S*40|0)%2?'#0c0c0e':'#222228';x.fill()}
+  for(let r=S*.62;r>S*.3;r-=S*.025){x.beginPath();x.arc(0,0,r,0,7);x.fillStyle=Math.trunc(r/S*40)%2?'#0c0c0e':'#222228';x.fill()}
   x.beginPath();x.arc(0,0,S*.3,0,7);x.clip();x.drawImage(cover,-S*.3,-S*.3,S*.6,S*.6);x.restore();
   for(let n=3;n;n--)art(W*.4-n*W*.045,H/2+Math.sin(t*1.4-n)*H*.05,S,-.08-n*.07,.22);
   art(W*.4,H/2+Math.sin(t*1.4)*H*.025,S,-.07+Math.sin(t*.7)*.05,1);

@@ -54,7 +54,8 @@ La sincronía es por línea; el ritmo por palabra es estimado. No todas las canc
 ## Desarrollo
 
 ```bash
-pip install pytest pillow playwright && playwright install chromium
+pip install --only-binary :all: --require-hashes -r requirements-dev.txt
+playwright install chromium
 pytest
 ```
 

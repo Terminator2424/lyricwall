@@ -40,7 +40,7 @@ systemctl --user daemon-reload
 systemctl --user stop lyricwall
 
 B=~/.config/hypr/bindings.lua
-if [ -f "$B" ] && ! grep -q lyricwall-toggle "$B"; then
+if [[ -f "$B" ]] && ! grep -q lyricwall-toggle "$B"; then
   printf '\no.bind("SUPER + ALT + L", "Lyricwall", "%s")\n' "$HOME/.local/bin/lyricwall-toggle" >> "$B"
   hyprctl reload || true
 fi
