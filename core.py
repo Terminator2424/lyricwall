@@ -1,5 +1,5 @@
 """Lógica portable (Linux/Windows): letras y colores."""
-import colorsys, io, json, re, urllib.parse, urllib.request
+import base64, colorsys, io, json, re, urllib.parse, urllib.request
 from PIL import Image
 
 UA = {"User-Agent": "lyricwall/0.1"}
@@ -30,29 +30,30 @@ def lyrics(title, artist, album, seconds):
     return [[int(m) * 60 + float(s), t.strip()]
             for m, s, t in re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)", lrc)]
 
-def _hex(h, l, s):
-    return "#%02x%02x%02x" % tuple(int(c * 255) for c in colorsys.hls_to_rgb(h % 1, l, s))
+def _lum(c):
+    return (.299*c[0]+.587*c[1]+.114*c[2])/255
 
-def palette(art_url):
-    """[fondo oscuro, fondo vivo, acento 1, acento 2] sacados de la portada."""
+def _fit(c, target):
+    """Ajusta solo el brillo, conservando el tono de la portada."""
+    h,l,s=colorsys.rgb_to_hls(*(v/255 for v in c))
+    return "#%02x%02x%02x" % tuple(int(v*255) for v in colorsys.hls_to_rgb(h,target(l),s))
+
+def cover(art_url):
+    """(colores, portada como data URL)."""
     try:
-        img = Image.open(io.BytesIO(_get(art_url))).convert("RGB").resize((96, 96))
-        q = img.quantize(8)
-        rgb = q.getpalette()
-        cols = []
-        for n, i in q.getcolors():
-            h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb[i*3:i*3+3]))
-            cols.append((n, h, l, s))
-        score = lambda c: c[3] * (1 - abs(c[2] - .5)) * c[0] ** .5
-        vivid = sorted(cols, key=score, reverse=True)
-        main = vivid[0]
-        if main[3] < .12:  # portada en blanco y negro
-            return ["#0c0c0e", "#4a4a55", "#ffffff", "#c9c9d6"]
-        other = next((c for c in vivid[1:] if c[3] > .2 and
-                      min(abs(c[1]-main[1]), 1-abs(c[1]-main[1])) > .08), None)
-        h2 = other[1] if other else main[1] + .12
-        dom = max(cols)
-        return [_hex(dom[1], .12, min(dom[3], .8)), _hex(main[1], .38, max(main[3], .6)),
-                _hex(h2, .64, .95), _hex(h2 + .42, .66, .9)]
-    except Exception:
-        return DEFAULT
+        img=Image.open(io.BytesIO(_get(art_url))).convert("RGB")
+        img.thumbnail((480,480))
+        buf=io.BytesIO(); img.save(buf,"JPEG",quality=80)
+        q=img.resize((96,96)).quantize(8); p=q.getpalette()
+        cols=[(n,tuple(p[i*3:i*3+3])) for n,i in sorted(q.getcolors(),reverse=True)]
+        bg=cols[0][1]
+        rest=sorted(cols[1:],key=lambda c:(max(c[1])-min(c[1])+abs(_lum(c[1])-_lum(bg))*200)*c[0]**.4,reverse=True)
+        a=rest[0][1] if rest else (255,255,255)
+        b=rest[1][1] if len(rest)>1 else a
+        second=cols[1][1] if len(cols)>1 else bg
+        light=lambda l:max(l,.62)
+        return ([_fit(bg,lambda l:min(l,.3)),_fit(second,lambda l:min(max(l,.2),.45)),_fit(a,light),_fit(b,light)],
+                "data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode())
+    except Exception as e:
+        print("portada:",e,flush=True)
+        return DEFAULT,""
