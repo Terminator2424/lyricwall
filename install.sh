@@ -5,7 +5,7 @@ sudo pacman -S --needed python python-gobject python-pillow gtk4 gtk4-layer-shel
 command -v asusctl >/dev/null || sudo pacman -S --needed asusctl
 sudo systemctl start asusd || true
 [ -d .venv ] || /usr/bin/python3 -m venv --system-site-packages .venv
-echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="502d", KERNELS=="*:1.2", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-lyricwall-x68.rules >/dev/null
+echo 'SUBSYSTEM=="hidraw", DEVPATH=="*:1.2/0003:3151:502D.*", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-lyricwall-x68.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/lyricwall.service <<UNIT
