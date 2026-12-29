@@ -8,7 +8,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gtk, GLib, WebKit, Gtk4LayerShell as Shell
-import core
+import core, rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = {"rgb": True, "hide_when_busy": True, "offset": 0.0}
@@ -53,28 +53,8 @@ def js_all(code):
         if win.get_visible():
             web.evaluate_javascript(code, -1, None, None, None, None)
 
-flash = threading.Event()
-
-def keyboard():
-    """Teclado ASUS: color de la portada, con destello en cada golpe."""
-    if not (CFG["rgb"] and shutil.which("asusctl")):
-        return
-    shown = None
-    while True:
-        hit = flash.wait(.5)
-        flash.clear()
-        steps = (1.0, .25) if hit else (.25,)
-        for k in steps:
-            c = "%02x%02x%02x" % tuple(int(v * k) for v in color)
-            if c == shown:
-                continue
-            r = subprocess.run(["asusctl", "aura", "effect", "static", "-c", c],
-                               capture_output=True, text=True, timeout=5)
-            if r.returncode:
-                print("rgb:", r.stderr.strip(), flush=True)
-                time.sleep(5)
-            shown = c
-            time.sleep(.08)
+flashes = (threading.Event(), threading.Event())
+playing = threading.Event()
 
 def beats():
     """Escucha la salida de audio: cada golpe de bajo mueve pantalla y teclado."""
@@ -94,7 +74,8 @@ def beats():
         now = time.time()
         if e > avg * 1.35 and e > 200 and now - last > .22:
             last = now
-            flash.set()
+            for f in flashes:
+                f.set()
             GLib.idle_add(js_all, "window.beat && beat()")
         avg = avg * .95 + e * .05
 windows = []
@@ -124,6 +105,7 @@ def loop():
                 set_rgb(song["colors"][2])
                 p = player() or p  # posición fresca tras descargar
             state = dict(song, pos=int(p["position"] or 0) / 1e6 + CFG["offset"])
+        playing.set() if state else playing.clear()
         GLib.idle_add(push, state, busy_monitors())
         time.sleep(.5)
 
@@ -144,7 +126,8 @@ def activate(app):
         win.set_child(web)
         windows.append((mon.get_connector(), win, web))
     app.hold()
-    threading.Thread(target=keyboard, daemon=True).start()
+    if CFG["rgb"]:
+        rgb.start(flashes, playing, lambda: color)
     threading.Thread(target=beats, daemon=True).start()
     threading.Thread(target=loop, daemon=True).start()
 
