@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
-sudo pacman -S --needed python python-gobject python-pillow gtk4 gtk4-layer-shell webkitgtk-6.0 playerctl openrgb git github-cli libpulse libnotify
-# acceso RGB a placa base y RAM
-echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf >/dev/null
-sudo modprobe i2c-dev || true
-
+sudo pacman -S --needed python python-gobject python-pillow gtk4 gtk4-layer-shell webkitgtk-6.0 playerctl git github-cli libpulse libnotify
+command -v asusctl >/dev/null || sudo pacman -S --needed asusctl
+sudo systemctl start asusd || true
 [ -d .venv ] || /usr/bin/python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -q openrgb-python==0.3.3
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/lyricwall.service <<UNIT
 [Unit]

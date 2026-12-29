@@ -53,16 +53,34 @@ def js_all(code):
         if win.get_visible():
             web.evaluate_javascript(code, -1, None, None, None, None)
 
+flash = threading.Event()
+
+def keyboard():
+    """Teclado ASUS: color de la portada, con destello en cada golpe."""
+    if not (CFG["rgb"] and shutil.which("asusctl")):
+        return
+    shown = None
+    while True:
+        hit = flash.wait(.5)
+        flash.clear()
+        steps = (1.0, .25) if hit else (.25,)
+        for k in steps:
+            c = "%02x%02x%02x" % tuple(int(v * k) for v in color)
+            if c == shown:
+                continue
+            r = subprocess.run(["asusctl", "aura", "effect", "static", "-c", c],
+                               capture_output=True, text=True, timeout=5)
+            if r.returncode:
+                print("rgb:", r.stderr.strip(), flush=True)
+                time.sleep(5)
+            shown = c
+            time.sleep(.08)
+
 def beats():
-    """Escucha la salida de audio: cada golpe de bajo mueve pantalla y RGB."""
-    rgb = CFG["rgb"] and shutil.which("openrgb")
-    if rgb:
-        from openrgb import OpenRGBClient
-        from openrgb.utils import RGBColor
-        subprocess.Popen(["openrgb", "--server"], stdout=subprocess.DEVNULL)
+    """Escucha la salida de audio: cada golpe de bajo mueve pantalla y teclado."""
     rec = subprocess.Popen(["parec", "-d", "@DEFAULT_MONITOR@", "--format=s16le", "--rate=11025",
                             "--channels=1", "--latency-msec=30"], stdout=subprocess.PIPE)
-    client, retry, low, avg, level, last = None, time.time() + 3, 0.0, 0.0, 0.0, 0.0
+    low, avg, last = 0.0, 0.0, 0.0
     while True:
         data = rec.stdout.read(1024)
         if len(data) < 1024:
@@ -74,28 +92,11 @@ def beats():
             e += abs(low)
         e /= 512
         now = time.time()
-        level *= .82
         if e > avg * 1.35 and e > 200 and now - last > .22:
-            level, last = 1.0, now
+            last = now
+            flash.set()
             GLib.idle_add(js_all, "window.beat && beat()")
         avg = avg * .95 + e * .05
-        if not rgb or now < retry:
-            continue
-        try:
-            if client is None:
-                client = OpenRGBClient()
-                for d in client.devices:
-                    try:
-                        d.set_mode("direct")
-                    except Exception as ex:
-                        print("rgb", d.name, ex, flush=True)
-                print("rgb:", [d.name for d in client.devices], flush=True)
-            k = .2 + .8 * level
-            client.set_color(RGBColor(*(int(c * k) for c in color)), fast=True)
-        except Exception as ex:
-            print("rgb:", ex, flush=True)
-            client, retry = None, now + 5
-
 windows = []
 
 def push(state, busy):
@@ -143,6 +144,7 @@ def activate(app):
         win.set_child(web)
         windows.append((mon.get_connector(), win, web))
     app.hold()
+    threading.Thread(target=keyboard, daemon=True).start()
     threading.Thread(target=beats, daemon=True).start()
     threading.Thread(target=loop, daemon=True).start()
 
