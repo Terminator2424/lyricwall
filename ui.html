@@ -1,0 +1,114 @@
+<!doctype html><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:ital,wght@1,900&family=Playfair+Display:ital,wght@1,900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="v"></canvas>
+<script>
+const FONTS=['400 F Anton, Impact, sans-serif','italic 900 F Montserrat, sans-serif','italic 900 F "Playfair Display", serif'];
+FONTS.forEach(f=>document.fonts.load(f.replace('F','40px')));
+const out=document.getElementById('v'), txt=document.createElement('canvas'), x=txt.getContext('2d');
+const gl=out.getContext('webgl');
+let song={lines:[],colors:['#1a0b3b','#7b2ff7','#ffa14a','#2fd4ff']}, base=0, at=0, W, H, key, scene;
+function update(s){song=s;base=s.pos;at=performance.now()}
+
+// lente: ojo de pez, separación RGB, grano y viñeta
+function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);return o}
+const pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 p;void main(){p=a;gl_Position=vec4(a,0,1);}'));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 p;uniform sampler2D t;uniform float k,c,s;
+vec2 m(float z){float r=dot(p,p)*.5;return p*(1.-k+k*r)*z*.5+.5;}
+void main(){vec3 col=vec3(texture2D(t,m(1.+c)).r,texture2D(t,m(1.)).g,texture2D(t,m(1.-c)).b);
+float n=fract(sin(dot(p+s,vec2(12.9898,78.233)))*43758.5);
+gl_FragColor=vec4(col*(1.-.22*dot(p,p))+(n-.5)*.07,1);}`));
+gl.linkProgram(pr);gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+for(const n of ['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+n],gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+const U=n=>gl.getUniformLocation(pr,n);
+
+function size(){const d=Math.min(1,1920/innerWidth);W=out.width=txt.width=Math.max(2,innerWidth*d|0);H=out.height=txt.height=Math.max(2,innerHeight*d|0);gl.viewport(0,0,W,H);key=null}
+addEventListener('resize',size);size();
+const font=(i,px)=>x.font=FONTS[i].replace('F',px+'px');
+const width=(t,i)=>{font(i,100);return x.measureText(t).width/100};
+const back=t=>{t=Math.min(1,Math.max(0,t))-1;return 1+t*t*(2.7*t+1.7)}; // rebote
+
+function build(text,i){
+  const w=text.toUpperCase().split(/\s+/), type=i<0?1:i%5;
+  const rows=[];
+  w.forEach((s,j)=>{const r=rows[rows.length-1];
+    if(r&&type!==1&&(r.t+s).length<9){r.t+=' '+s}else rows.push({t:s,first:j})});
+  rows.forEach((r,j)=>{r.f=type===3?1:(j+i+3)%3;
+    r.px=Math.min(W*(type===1?.8:.72)/width(r.t,r.f),H*(type===1?.6:.42))});
+  if(type!==1){const h=rows.reduce((a,r)=>a+r.px*.98,0), k=Math.min(1,H*(type===2?.56:.7)/h);
+    let y=-h*k/2;rows.forEach(r=>{r.px*=k;r.y=y+r.px*.49;y+=r.px*.98})}
+  return {rows,type,n:w.length};
+}
+function word(r,px,py,color,outline){
+  font(r.f,r.px);x.textAlign='center';x.textBaseline='middle';
+  if(outline){x.strokeStyle=color;x.lineWidth=Math.max(2,r.px*.018);x.strokeText(r.t,px,py);return}
+  x.fillStyle='#0006';x.fillText(r.t,px+r.px*.05,py+r.px*.07);
+  x.fillStyle=color;x.fillText(r.t,px,py);
+}
+function background(t,c,i){
+  x.fillStyle=c[0];x.fillRect(0,0,W,H);
+  for(let n=0;n<3;n++){const px=W*(.5+.4*Math.sin(t*.23+n*2.1)),py=H*(.5+.45*Math.cos(t*.31+n*1.7));
+    const g=x.createRadialGradient(px,py,0,px,py,W*.55);g.addColorStop(0,c[1+n%2*2]+(n?'99':'ff'));g.addColorStop(1,c[1]+'00');
+    x.fillStyle=g;x.fillRect(0,0,W,H)}
+  // cinta gigante en contorno
+  const s=((song.title||'♪')+'  ').toUpperCase(), r={t:s.repeat(4),f:0,px:H*.34};
+  x.globalAlpha=.13;
+  for(let n=0;n<3;n++)word(r,W/2+((t*(n%2?-90:70)+i*200)%(width(s,0)*r.px)),H*(.14+n*.36),'#fff',true);
+  x.globalAlpha=1;
+}
+function frame(){
+  const now=performance.now(), t=base+(now-at)/1000, L=song.lines, c=song.colors;
+  let i=-1;while(i+1<L.length&&L[i+1][0]<=t)i++;
+  const text=(i>=0&&L[i][1])||(L.length?'♪':song.title||'♪');
+  if(key!==song.id+'/'+i){
+    key=song.id+'/'+i;scene=build(text,i);
+    const start=i<0?0:L[i][0], next=L[i+1]?L[i+1][0]:start+5;
+    const total=text.replace(/\s+/g,' ').length+1, dur=Math.min(next-start,total*.13+.5)*.85;
+    let used=0;const when=text.split(/\s+/).map(s=>{const a=start+dur*used/total;used+=s.length+1;return a});
+    scene.rows.forEach(r=>r.at=i<0?0:when[r.first]);scene.start=start;
+  }
+  const {rows,type}=scene, age=t-scene.start;
+  const live=rows.filter(r=>t>=r.at), last=live[live.length-1];
+  const hit=last?Math.exp(-(t-last.at)*7):0;
+  background(t,c,Math.max(i,0));
+  x.save();x.translate(W/2,H/2);
+  x.rotate([-.05,.02,0,.015,-.13][type]+Math.sin(t*.9)*.012);
+  const zoom=1+Math.min(age,6)*.018+hit*.06+(1-back(age*4))*.25;x.scale(zoom,zoom);
+  const colors=['#fff',c[2],c[3]];
+  if(type===1&&last){ // una palabra enorme con ecos
+    const s=2-back((t-last.at)*5), col=colors[(live.length+i+3)%3];
+    x.scale(s,s);
+    for(let n=3;n;n--){x.globalAlpha=.5/n;word(last,0,n*last.px*.3,col,true);word(last,0,-n*last.px*.3,col,true)}
+    x.globalAlpha=1;word(last,0,0,col);
+  }else if(type!==1)rows.forEach((r,j)=>{
+    if(t<r.at)return;
+    const e=back((t-r.at)*4.5), col=colors[(j+Math.max(i,0))%3];
+    x.save();x.translate((1-e)*W*(j%2?.5:-.5),r.y);
+    if(type===3){ // letras en ola, tamaños distintos
+      font(r.f,r.px*.82);let px=-x.measureText(r.t).width/2;
+      [...r.t].forEach((ch,n)=>{font(r.f,r.px*.82);const a=x.measureText(ch).width, q=Math.sin(t*5-n*.7);
+        x.save();x.translate(px+a/2,q*r.px*.08);x.rotate(q*.09);x.scale(1+q*.12,1+q*.2);
+        word({t:ch,f:r.f,px:r.px*.82},0,0,col);x.restore();px+=a});
+    }else{
+      x.scale(e,e);
+      if(type===4&&r===last){const a=width(r.t,r.f)*r.px;x.fillStyle=c[2];x.fillRect(-a*.55,-r.px*.5,a*1.1,r.px);word(r,0,0,c[0])}
+      else word(r,0,0,col,type===0&&j%3===1&&r!==last);
+    }
+    x.restore();
+  });
+  x.restore();
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,txt);
+  gl.uniform1f(U('k'),(type===2?.42:type===1?.26:.09)+hit*.08);
+  gl.uniform1f(U('c'),.004+hit*.022);
+  gl.uniform1f(U('s'),t%1);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
